@@ -58,8 +58,7 @@ gf_carry = ["disorder_fraction_foldindex", "low_complexity_fraction",
             "n_glyco_motif_count", "charged_fraction", "proline_fraction",
             "is_membrane", "is_secreted", "is_nuclear", "n_compartments",
             "pest_score_max", "pest_fraction", "is_in_complex", "n_complexes",
-            "complex_size_max", "cai", "kozak_score", "utr3_length",
-            "n_conserved_mirna_sites", "uorf_count", "rbp_n_binding_rbps"]
+            "complex_size_max"]
 keep = ["ensg", "symbol", "tissue", "gtex_detected", "type",
         "log_abundance", "log_abundance_tissue", "log_abundance_global", "abundance_source",
         "frac_pos_celltypes",

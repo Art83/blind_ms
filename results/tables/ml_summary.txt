@@ -1,30 +1,23 @@
 MS-DETECTABILITY PREDICTOR (nested CV, gene-grouped, bootstrap CIs)
 
 genes: 12,351   positive rate (detected somewhere): 0.758   MS-dark n=2,985
-excluded from the intrinsic model (translation regulation, used only by the practical model): 24 features
 selection: stability >= 0.8 inside each outer fold; reported metrics are the selected model's
 
 === performance (nested out-of-fold, GBM 95% bootstrap CI) ===
- intrinsic (no abundance, no translation block) 
+ intrinsic (no abundance) 
 AUC 0.788  [0.779, 0.798]
 PR-AUC 0.912  [0.905, 0.919]
 Brier 0.145  [0.141, 0.149]
- practical (intrinsic + translation block; all inputs from the gene) 
-AUC 0.826  [0.818, 0.835]
-PR-AUC 0.932  [0.927, 0.937]
-Brier 0.134  [0.130, 0.137]
  +abundance 
 AUC 0.886  [0.879, 0.892]
 PR-AUC 0.958  [0.955, 0.961]
 Brier 0.111  [0.108, 0.114]
 AUC gain from abundance: +0.098  [+0.091, +0.105]  -> abundance adds signal
-AUC gain from the translation block: +0.039  [+0.032, +0.045]  -> translation block adds signal
 
-logistic baseline AUC: intrinsic 0.786 | practical 0.820 | +abundance 0.883
+logistic baseline AUC: intrinsic 0.786 | +abundance 0.883
 
 hyperparameters chosen per outer fold (depth, lr) by inner 3-fold grouped CV over 9 grid points; ablations use the fixed default (4, 0.05):
   [intrinsic] (3,0.1), (6,0.03), (4,0.03), (3,0.05), (3,0.05)
-  [practical] (4,0.03), (3,0.05), (4,0.03), (3,0.05), (3,0.05)
   [+abundance] (3,0.03), (3,0.03), (3,0.03), (3,0.03), (3,0.03)
 
 === ablation: without peptide-level groups (proteotypicity, peptide_chemistry) ===
@@ -47,32 +40,15 @@ hyperparameters chosen per outer fold (depth, lr) by inner 3-fold grouped CV ove
   [intrinsic] comparator AUC 0.788 [0.779, 0.798]   gain from the group -0.000 [-0.003, +0.002]  -> gain NOT significant
   [+abundance] comparator AUC 0.884 [0.877, 0.890]   gain from the group +0.002 [+0.001, +0.004]  -> ADDS signal
 
-=== ablation: without the FoldIndex disorder fraction (pLDDT retained) ===
-  [intrinsic] comparator AUC 0.791 [0.782, 0.801]   gain from the group -0.003 [-0.005, -0.001]  -> gain NOT significant
-  [+abundance] comparator AUC 0.884 [0.877, 0.890]   gain from the group +0.002 [+0.001, +0.004]  -> ADDS signal
-
 === ablation: without the rule-of-thumb features (config.HEURISTIC) ===
   [intrinsic] comparator AUC 0.791 [0.781, 0.800]   gain from the group -0.003 [-0.005, -0.000]  -> gain NOT significant
   [+abundance] comparator AUC 0.884 [0.877, 0.891]   gain from the group +0.002 [+0.000, +0.003]  -> ADDS signal
-
-=== ablation: with OBSERVED-PTM counts added (MS observation history, a leak by construction) ===
-  [intrinsic] comparator AUC 0.825 [0.816, 0.833]   gain from the group +0.037 [+0.032, +0.042]  -> ADDS signal
-  [+abundance] comparator AUC 0.886 [0.879, 0.892]   gain from the group -0.000 [-0.002, +0.002]  -> gain NOT significant
-
-=== ablation: with Mathieson half-life added ===
-  [intrinsic] comparator AUC 0.791 [0.781, 0.801]   gain from the group +0.003 [+0.001, +0.005]  -> ADDS signal
-  [+abundance] comparator AUC 0.886 [0.879, 0.892]   gain from the group -0.000 [-0.002, +0.001]  -> gain NOT significant
-
-=== half-life, covered subset only (value, not coverage) ===
-genes with a Mathieson value: 5,653 of 12,351 (45.8%), MS-dark among them 3.8% vs 24.2% overall
-logit(detected) ~ half-life + abundance: half-life b=+0.221 p=4.3e-03, abundance b=+1.131 p=2.7e-42
 
 calibration (+abundance GBM, quantile bins mean_pred->obs):
   0.21->0.20  0.39->0.39  0.58->0.58  0.75->0.75  0.86->0.84  0.92->0.92  0.95->0.96  0.97->0.97  0.98->0.98  0.99->0.99
 
 === selection frequency across outer folds (kept if >= 0.80 inner) ===
   [intrinsic] hydrophobicity:1.0, composition:1.0, glycosylation:1.0, ptm:1.0, degradation_pest:1.0, signal_secreted:1.0, localization:1.0, structure_af:1.0, topology:1.0, complex:1.0, charge_pI:1.0, proteotypicity:1.0, peptide_chemistry:1.0, size_peptide_axis:1.0, transmembrane:0.0
-  [practical] hydrophobicity:1.0, composition:1.0, ptm:1.0, degradation_pest:1.0, signal_secreted:1.0, localization:1.0, structure_af:1.0, topology:1.0, complex:1.0, charge_pI:1.0, proteotypicity:1.0, peptide_chemistry:1.0, translation:1.0, size_peptide_axis:1.0, glycosylation:0.4, transmembrane:0.0
   [+abundance] composition:1.0, degradation_pest:1.0, localization:1.0, structure_af:1.0, topology:1.0, charge_pI:1.0, proteotypicity:1.0, peptide_chemistry:1.0, abundance:1.0, size_peptide_axis:1.0, ptm:0.8, hydrophobicity:0.4, transmembrane:0.2, glycosylation:0.0, signal_secreted:0.0, complex:0.0
 
 === grouped permutation importance [intrinsic] (GBM base AUC 0.801; mean +/- sd over 20) ===
@@ -91,24 +67,6 @@ calibration (+abundance GBM, quantile bins mean_pred->obs):
   transmembrane      +0.0002 +/- 0.0007  ~0 (indistinguishable from noise)
   signal_secreted    +0.0002 +/- 0.0003  ~0 (indistinguishable from noise)
   glycosylation      +0.0002 +/- 0.0004  ~0 (indistinguishable from noise)
-
-=== grouped permutation importance [practical] (GBM base AUC 0.830; mean +/- sd over 20) ===
-  translation        +0.1252 +/- 0.0071
-  structure_af       +0.0456 +/- 0.0048
-  composition        +0.0326 +/- 0.0030
-  proteotypicity     +0.0154 +/- 0.0018
-  localization       +0.0092 +/- 0.0016
-  charge_pI          +0.0064 +/- 0.0014
-  complex            +0.0062 +/- 0.0014
-  peptide_chemistry  +0.0052 +/- 0.0009
-  degradation_pest   +0.0014 +/- 0.0007
-  topology           +0.0014 +/- 0.0007  ~0 (indistinguishable from noise)
-  signal_secreted    +0.0014 +/- 0.0005
-  size_peptide_axis  +0.0011 +/- 0.0011  ~0 (indistinguishable from noise)
-  ptm                +0.0007 +/- 0.0006  ~0 (indistinguishable from noise)
-  hydrophobicity     +0.0007 +/- 0.0005  ~0 (indistinguishable from noise)
-  glycosylation      -0.0000 +/- 0.0000  ~0 (indistinguishable from noise)
-  transmembrane      -0.0001 +/- 0.0001  ~0 (indistinguishable from noise)
 
 === grouped permutation importance [+abundance] (GBM base AUC 0.882; mean +/- sd over 20) ===
   abundance          +0.2980 +/- 0.0107
@@ -150,23 +108,20 @@ lowest  5% scored -> 75.2% are MS-dark = 3.1x base rate
 lowest 10% scored -> 66.2% are MS-dark = 2.7x base rate
 lowest 20% scored -> 56.1% are MS-dark = 2.3x base rate
 
-dominant 'why MS-dark' reason (per-gene logistic attribution):
+dominant 'why MS-dark' reason (per-gene logistic attribution, 2,985 MS-dark genes):
 top_dark_reason
-abundance            5302
-localization         1340
-proteotypicity       1137
-size                  922
-peptide_chemistry     726
-structure_af          716
-degradation_pest      621
-tryptic_yield         479
-composition           407
-hydrophobicity        229
-topology              178
-ptm                   170
-charge_pI             113
-transmembrane           9
-signal_secreted         1
-glycosylation           1
+abundance            2448
+proteotypicity        199
+peptide_chemistry      84
+localization           69
+structure_af           56
+size                   36
+tryptic_yield          25
+composition            22
+degradation_pest       19
+ptm                    15
+hydrophobicity          5
+topology                4
+charge_pI               3
 
-size-direction check: median length all 468 aa; size-flagged-dark 239 aa 
+size-direction check: median length all genes 468 aa; MS-dark genes flagged for size 180 aa

@@ -27,12 +27,12 @@ IHC-present-somewhere genes in the GTEx matrix: 9,756
 ever-detected rate using first subsites 0.999, second subsites 0.995, genes that flip: 57 (0.58%)
 
 === (2b) gene-level label: GTEx vs PeptideAtlas at matched positive rate ===
-genes with both labels: 12,318   GTEx positive rate 0.760
-PeptideAtlas pseudo-label: observed peptides > 32 (same positive rate)
-agreement 0.830   kappa 0.534   GTEx-dark & PA-bright 1,044   GTEx-bright & PA-dark 1,055
-AUC PeptideAtlas peptide count -> GTEx label: 0.875
-AUC PaxDb abundance -> GTEx label:            0.853
+genes with both labels: 12,351   GTEx positive rate 0.758
+PeptideAtlas pseudo-label: observed peptides > 33 (same positive rate)
+agreement 0.828   kappa 0.534   GTEx-dark & PA-bright 1,031   GTEx-bright & PA-dark 1,094
+AUC PeptideAtlas peptide count -> GTEx label: 0.872
+AUC PaxDb abundance -> GTEx label:            0.850
 
 model performance, all genes vs the consensus subset (both sources agree):
-intrinsic (no abundance)   AUC vs GTEx 0.790   vs PeptideAtlas 0.827   on consensus (n=10,219) 0.871
-+abundance                 AUC vs GTEx 0.886   vs PeptideAtlas 0.926   on consensus (n=10,219) 0.968
+intrinsic (no abundance)   AUC vs GTEx 0.788   vs PeptideAtlas 0.826   on consensus (n=10,226) 0.870
++abundance                 AUC vs GTEx 0.886   vs PeptideAtlas 0.926   on consensus (n=10,226) 0.968

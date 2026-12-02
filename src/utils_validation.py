@@ -55,7 +55,8 @@ def logit(d, y, preds, label, L, min_n=40):
     if dd[y].nunique() < 2 or len(dd) < min_n or dd[y].sum() < 10 or (dd[y] == 0).sum() < 10:
         L.append(f"{label}: too few to fit (n={len(dd)}, pos={int(dd[y].sum()) if len(dd) else 0})")
         return None
-    X = sm.add_constant(pd.DataFrame({p: z(dd[p]) for p in preds}))
+    # continuous predictors standardised (coefficient per SD); 0/1 flags left as they are (log odds ratio)
+    X = sm.add_constant(pd.DataFrame({p: z(dd[p]) if dd[p].nunique() > 2 else dd[p].astype(float) for p in preds}))
     try:
         m = sm.Logit(dd[y].values, X).fit(disp=0, maxiter=200)
         if not m.mle_retvals.get("converged", True):
@@ -64,7 +65,7 @@ def logit(d, y, preds, label, L, min_n=40):
         L.append(f"{label}: fit failed ({e.__class__.__name__})")
         return None
     bad = (not m.mle_retvals.get("converged", True)) or bool(np.isnan(m.pvalues[preds]).any())
-    flag = "didnt convert or separated" if bad else ""
+    flag = "  [did not converge or separated]" if bad else ""
     parts = "  ".join(f"{p} b={m.params[p]:+.3f} p={m.pvalues[p]:.1e}" for p in preds)
     L.append(f"{label} (n={len(dd):,}, pos={int(dd[y].sum()):,}): {parts}{flag}")
     return m

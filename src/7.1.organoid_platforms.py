@@ -1,7 +1,7 @@
 """
 Validation of the MS-detectability model in iPSC cerebral organoids
 measured on three platforms (DIA-NN MS, SomaScan 11k, Olink Explore HT) in two
-compartments (organoid lysate, conditioned media), two cell lines (TDR1
+matrices (organoid lysate, conditioned media), two cell lines (TDR1
 control, TDR4 AD), five organoids each.
 
 preparation script

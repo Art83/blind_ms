@@ -22,8 +22,7 @@ import warnings
 
 warnings.filterwarnings("ignore")
 import pandas as pd
-import statsmodels.api as sm
-from config import GROUPS, EXCLUDED, OBSERVED_PTM, HALF_LIFE_LEAK, HEURISTIC, TAB_DIR, \
+from config import GROUPS, HEURISTIC, TAB_DIR, \
     SEL_THRESH, N_PERM, N_INNER, GRID, GBM_DEFAULT
 from utils import _build_table, _merge_size_tryptic, nested_oof, _boot_ci, _diff_ci, calibration, perm_importance, \
     actionable_readout, transfer, present, per_gene_attribution
@@ -32,27 +31,22 @@ from sklearn.metrics import roc_auc_score, average_precision_score, brier_score_
 PEPTIDE_GROUPS = ("proteotypicity", "peptide_chemistry")
 PTM_GROUPS = ("ptm",)
 ABUNDANCE_GROUP = {"abundance": ["log_abundance"]}
-TUNE = True   # nested hyperparameter tuning for the three main models; ablations use GBM_DEFAULT
+TUNE = True   # nested hyperparameter tuning for the two main models; ablations use GBM_DEFAULT
 
 df = _build_table(TAB_DIR).dropna(subset=["y", "log_abundance"]).reset_index(drop=True)
 y = df["y"].values
 
 intr = _merge_size_tryptic(present(GROUPS, df))
 full = _merge_size_tryptic(present({**GROUPS, **ABUNDANCE_GROUP}, df))
-trans = [c for c in EXCLUDED if c in df.columns]
-prac = _merge_size_tryptic(present({**GROUPS, "translation": trans}, df)) if trans else None
 
 L = ["MS-DETECTABILITY PREDICTOR (nested CV, gene-grouped, bootstrap CIs)", "",
      f"genes: {len(df):,}   positive rate (detected somewhere): {y.mean():.3f}   "
      f"MS-dark n={int((y == 0).sum()):,}",
-     f"excluded from the intrinsic model (translation regulation, used only by the practical model): {len(EXCLUDED)} features",
      f"selection: stability >= {SEL_THRESH} inside each outer fold; "
      f"reported metrics are the selected model's", ""]
 
 oof_i_gbm, oof_i_log, sel_i, hp_i = nested_oof(df, intr, tune=TUNE)
 oof_f_gbm, oof_f_log, sel_f, hp_f = nested_oof(df, full, tune=TUNE)
-if prac is not None:
-    oof_p_gbm, oof_p_log, sel_p, hp_p = nested_oof(df, prac, tune=TUNE)
 
 ablations = []
 for name, drop in (("peptide-level groups (proteotypicity, peptide_chemistry)", PEPTIDE_GROUPS),
@@ -74,35 +68,15 @@ if fine and "localization" in intr:
         "drop",
         {**intr, "localization": coarse}, {**full, "localization": coarse}))
 
-if "structure_af" in intr and "disorder_fraction_foldindex" in intr.get("composition", []):
-    comp0 = [c for c in intr["composition"] if c != "disorder_fraction_foldindex"]
-    ablations.append((
-        "without the FoldIndex disorder fraction (pLDDT retained)",
-        "drop",
-        {**intr, "composition": comp0}, {**full, "composition": comp0}))
-
 if any(c in HEURISTIC for v in intr.values() for c in v):
     gi, gf = ({k: [c for c in v if c not in HEURISTIC] for k, v in g.items() if set(v) - set(HEURISTIC)}
               for g in (intr, full))
     ablations.append(("without the rule-of-thumb features (config.HEURISTIC)", "drop", gi, gf))
 
-obs = [c for c in OBSERVED_PTM if c in df.columns]
-if obs:
-    ablations.append(("with OBSERVED-PTM counts added (MS observation history, a leak by construction)", "add",
-                      {**intr, "ptm_observed": obs}, {**full, "ptm_observed": obs}))
-hl = [c for c in HALF_LIFE_LEAK if c in df.columns]
-if hl:
-    ablations.append((
-        "with Mathieson half-life added",
-        "add",
-        {**intr, "half_life": hl}, {**full, "half_life": hl}))
 abl_oof = [(lab, kind, nested_oof(df, gi)[0], nested_oof(df, gf)[0]) for lab, kind, gi, gf in ablations]
 
 L.append("=== performance (nested out-of-fold, GBM 95% bootstrap CI) ===")
-models = [("intrinsic (no abundance, no translation block)", oof_i_gbm)]
-if prac is not None:
-    models.append(("practical (intrinsic + translation block; all inputs from the gene)", oof_p_gbm))
-models.append(("+abundance", oof_f_gbm))
+models = [("intrinsic (no abundance)", oof_i_gbm), ("+abundance", oof_f_gbm)]
 
 for lab, oof in models:
     auc = _boot_ci(y, oof, roc_auc_score)
@@ -115,20 +89,14 @@ for lab, oof in models:
 dd = _diff_ci(y, oof_f_gbm, oof_i_gbm, roc_auc_score)
 sig = "abundance adds signal" if dd[1] > 0 else "abundance gain not significant"
 L.append(f"AUC gain from abundance: {dd[0]:+.3f}  [{dd[1]:+.3f}, {dd[2]:+.3f}]  -> {sig}")
-if prac is not None:
-    dp = _diff_ci(y, oof_p_gbm, oof_i_gbm, roc_auc_score)
-    sigp = "translation block adds signal" if dp[1] > 0 else "translation block gain not significant"
-    L.append(f"AUC gain from the translation block: "
-             f"{dp[0]:+.3f}  [{dp[1]:+.3f}, {dp[2]:+.3f}]  -> {sigp}")
 L.append("")
 L.append("logistic baseline AUC: "
          f"intrinsic {roc_auc_score(y, oof_i_log):.3f} | "
-         + (f"practical {roc_auc_score(y, oof_p_log):.3f} | " if prac is not None else "")
-         + f"+abundance {roc_auc_score(y, oof_f_log):.3f}")
+         f"+abundance {roc_auc_score(y, oof_f_log):.3f}")
 L.append("")
 L.append("hyperparameters chosen per outer fold (depth, lr) by inner %d-fold grouped CV over %d grid points; "
          "ablations use the fixed default %s:" % (N_INNER, len(GRID), GBM_DEFAULT))
-hp_rows = [("intrinsic", hp_i)] + ([("practical", hp_p)] if prac is not None else []) + [("+abundance", hp_f)]
+hp_rows = [("intrinsic", hp_i), ("+abundance", hp_f)]
 for lab, hp in hp_rows:
     L.append(f"  [{lab}] " + ", ".join(f"({d},{lr})" for d, lr in hp))
 L.append("")
@@ -142,30 +110,18 @@ for lab, kind, oi, of in abl_oof:
         L.append(f"  [{m}] comparator AUC {a[0]:.3f} [{a[1]:.3f}, {a[2]:.3f}]   "
                  f"gain from the group {dd[0]:+.3f} [{dd[1]:+.3f}, {dd[2]:+.3f}]  -> {sig}")
     L.append("")
-if hl:
-    cov = df[df["hl_log2_hours"].notna() & df["log_abundance"].notna()]
-    L.append("=== half-life, covered subset only (value, not coverage) ===")
-    L.append(f"genes with a Mathieson value: {len(cov):,} of {len(df):,} ({len(cov) / len(df):.1%}), "
-             f"MS-dark among them {(cov['y'] == 0).mean():.1%} vs {(df['y'] == 0).mean():.1%} overall")
-    Z = pd.DataFrame({"hl": (cov["hl_log2_hours"] - cov["hl_log2_hours"].mean()) / cov["hl_log2_hours"].std(),
-                      "ab": (cov["log_abundance"] - cov["log_abundance"].mean()) / cov["log_abundance"].std()})
-    fit = sm.Logit(cov["y"].values, sm.add_constant(Z)).fit(disp=0)
-    L.append(
-        f"logit(detected) ~ half-life + abundance: half-life b={fit.params['hl']:+.3f} p={fit.pvalues['hl']:.1e}, "
-        f"abundance b={fit.params['ab']:+.3f} p={fit.pvalues['ab']:.1e}")
-    L.append("")
 L.append("calibration (+abundance GBM, quantile bins mean_pred->obs):")
 L.append("  " + "  ".join(f"{mp:.2f}->{fp:.2f}" for mp, fp in calibration(y, oof_f_gbm)))
 L.append("")
 
 L.append("=== selection frequency across outer folds (kept if >= %.2f inner) ===" % SEL_THRESH)
-sel_rows = [("intrinsic", sel_i)] + ([("practical", sel_p)] if prac is not None else []) + [("+abundance", sel_f)]
+sel_rows = [("intrinsic", sel_i), ("+abundance", sel_f)]
 for lab, sf in sel_rows:
     L.append(f"  [{lab}] " + ", ".join(f"{g}:{f:.1f}" for g, f
                                        in sorted(sf.items(), key=lambda kv: -kv[1])))
 L.append("")
 
-imp_rows = [("intrinsic", intr)] + ([("practical", prac)] if prac is not None else []) + [("+abundance", full)]
+imp_rows = [("intrinsic", intr), ("+abundance", full)]
 for lab, groups in imp_rows:
     base, imp = perm_importance(df, groups)
     L.append(f"=== grouped permutation importance [{lab}] (GBM base AUC {base:.3f}; mean +/- sd over {N_PERM}) ===")
@@ -185,8 +141,6 @@ L.append("")
 attr = per_gene_attribution(df, present({**GROUPS, **ABUNDANCE_GROUP}, df))
 pred = df[["ensg", "y", "log_abundance"]].copy()
 pred["p_detect_intrinsic"] = oof_i_gbm
-if prac is not None:
-    pred["p_detect_practical"] = oof_p_gbm
 pred["p_detect_full"] = oof_f_gbm
 pred["tryptic_quartile"] = pd.qcut(df["n_tryptic_7_30"], 4,
                                    labels=["Q1", "Q2", "Q3", "Q4"]).astype(str)

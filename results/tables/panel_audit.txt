@@ -3,39 +3,51 @@ affinity audit: could MS confirm what the panel reports?
 classes: inference_locked = no unique tryptic peptide; inference_limited = < 3 unique clean
 peptides; chemistry_limited = sequence-only P(detect) < 0.686 (PE1 25th percentile); else confirmable.
 
-[Olink] targets 5,416, distinct UniProt 5,416, multi-target features 0, in the GTEx-labelled universe 3,853
-   confirmable         3,957 (73.1%)   druggable 1,169, approved-drug 838   organoid lysate MS-confirmed 73.2% (n=2,952)   media 10.5% (n=2,057)
-                             biofluid MS-confirmed (all batches): csf neat 23.5% (n=1,841)   csf depleted 31.7% (n=1,841)   plasma neat  6.8% (n=1,841)   plasma depleted 14.7% (n=1,841)
-   chemistry_limited     854 (15.8%)   druggable 262, approved-drug 177   organoid lysate MS-confirmed 40.5% (n=523)   media  3.3% (n=331)
-                             biofluid MS-confirmed (all batches): csf neat 15.5% (n=341)   csf depleted 23.8% (n=341)   plasma neat  4.7% (n=341)   plasma depleted  8.5% (n=341)
-   inference_limited     547 (10.1%)   druggable 213, approved-drug 144   organoid lysate MS-confirmed 38.3% (n=339)   media  5.6% (n=252)
-                             biofluid MS-confirmed (all batches): csf neat 14.8% (n=283)   csf depleted 24.7% (n=283)   plasma neat  3.9% (n=283)   plasma depleted  8.8% (n=283)
-   inference_locked       37 ( 0.7%)   druggable 12, approved-drug 5
+[Olink] targets 5,416, distinct UniProt 5,416, multi-target features 0, in the GTEx-labelled universe 3,864
+   confirmable         3,948 (72.9%)   druggable 1,179, approved-drug 855   organoid lysate MS-confirmed 73.0% (n=2,958)   media 10.4% (n=2,067)
+                             biofluid MS-confirmed (all batches): csf neat 23.4% (n=1,849)   csf depleted 31.5% (n=1,849)   plasma neat  6.8% (n=1,849)   plasma depleted 14.6% (n=1,849)
+   chemistry_limited     877 (16.2%)   druggable 260, approved-drug 165   organoid lysate MS-confirmed 41.1% (n=538)   media  3.6% (n=338)
+                             biofluid MS-confirmed (all batches): csf neat 16.8% (n=352)   csf depleted 26.1% (n=352)   plasma neat  5.7% (n=352)   plasma depleted  9.9% (n=352)
+   inference_limited     538 ( 9.9%)   druggable 208, approved-drug 140   organoid lysate MS-confirmed 38.1% (n=333)   media  5.7% (n=245)
+                             biofluid MS-confirmed (all batches): csf neat 13.8% (n=276)   csf depleted 23.9% (n=276)   plasma neat  2.9% (n=276)   plasma depleted  8.0% (n=276)
+   inference_locked       32 ( 0.6%)   druggable 9, approved-drug 4
    unscored               21 ( 0.4%)   druggable 0, approved-drug 0
    by whole-body abundance tier: not-confirmable share (chemistry + inference)
-     high            n= 1,465  not confirmable 17.1%
-     mid             n= 1,463  not confirmable 18.8%
-     low             n= 1,467  not confirmable 35.7%
-     no PaxDb value  n= 1,021  not confirmable 38.1%
-   secreted / signal peptide  n= 1,292  not confirmable 36.9%
-   intracellular              n= 4,124  not confirmable 23.3%
+     high            n= 1,470  not confirmable 16.9%
+     mid             n= 1,467  not confirmable 18.6%
+     low             n= 1,472  not confirmable 36.7%
+     no PaxDb value  n= 1,007  not confirmable 38.2%
+   secreted / signal peptide  n= 1,349  not confirmable 36.2%
+   intracellular              n= 4,067  not confirmable 23.6%
 
-[SomaScan] targets 10,776, distinct UniProt 9,580, multi-target features 102, in the GTEx-labelled universe 7,640
-   confirmable         7,388 (68.6%)   druggable 2,461, approved-drug 1,779   organoid lysate MS-confirmed 72.2% (n=6,344)   media 10.6% (n=4,897)
-                             biofluid MS-confirmed (all batches): csf neat 20.9% (n=4,488)   csf depleted 28.7% (n=4,488)   plasma neat  6.6% (n=4,488)   plasma depleted 13.6% (n=4,488)
-   chemistry_limited   1,882 (17.5%)   druggable 545, approved-drug 343   organoid lysate MS-confirmed 38.7% (n=1,389)   media  2.2% (n=935)
-                             biofluid MS-confirmed (all batches): csf neat 12.0% (n=897)   csf depleted 17.3% (n=897)   plasma neat  3.5% (n=897)   plasma depleted  6.4% (n=897)
-   inference_limited   1,357 (12.6%)   druggable 449, approved-drug 306   organoid lysate MS-confirmed 40.9% (n=953)   media  8.6% (n=675)
-                             biofluid MS-confirmed (all batches): csf neat 15.2% (n=731)   csf depleted 21.1% (n=731)   plasma neat  4.0% (n=731)   plasma depleted  8.8% (n=731)
-   inference_locked      140 ( 1.3%)   druggable 25, approved-drug 12   organoid lysate MS-confirmed 29.8% (n=104)   media 25.0% (n=84)
-                             biofluid MS-confirmed (all batches): csf neat 15.1% (n=73)   csf depleted 21.9% (n=73)   plasma neat  6.8% (n=73)   plasma depleted 17.8% (n=73)
+[SomaScan] targets 10,776, distinct UniProt 9,580, multi-target features 102, in the GTEx-labelled universe 7,667
+   confirmable         7,375 (68.4%)   druggable 2,476, approved-drug 1,797   organoid lysate MS-confirmed 72.1% (n=6,348)   media 10.7% (n=4,889)
+                             biofluid MS-confirmed (all batches): csf neat 21.0% (n=4,501)   csf depleted 28.7% (n=4,501)   plasma neat  6.5% (n=4,501)   plasma depleted 13.6% (n=4,501)
+   chemistry_limited   1,917 (17.8%)   druggable 539, approved-drug 332   organoid lysate MS-confirmed 39.2% (n=1,419)   media  2.2% (n=970)
+                             biofluid MS-confirmed (all batches): csf neat 12.2% (n=911)   csf depleted 18.1% (n=911)   plasma neat  4.1% (n=911)   plasma depleted  7.4% (n=911)
+   inference_limited   1,346 (12.5%)   druggable 445, approved-drug 302   organoid lysate MS-confirmed 40.7% (n=953)   media  8.6% (n=673)
+                             biofluid MS-confirmed (all batches): csf neat 14.5% (n=730)   csf depleted 20.7% (n=730)   plasma neat  3.6% (n=730)   plasma depleted  8.5% (n=730)
+   inference_locked      129 ( 1.2%)   druggable 20, approved-drug 9   organoid lysate MS-confirmed 27.0% (n=100)   media 22.2% (n=81)
+                             biofluid MS-confirmed (all batches): csf neat 10.1% (n=69)   csf depleted 15.9% (n=69)   plasma neat  5.8% (n=69)   plasma depleted 11.6% (n=69)
    unscored                9 ( 0.1%)   druggable 2, approved-drug 2
    by whole-body abundance tier: not-confirmable share (chemistry + inference)
-     high            n= 2,894  not confirmable 18.3%
-     mid             n= 2,897  not confirmable 21.2%
-     low             n= 2,897  not confirmable 43.8%
-     no PaxDb value  n= 2,088  not confirmable 46.3%
-   secreted / signal peptide  n= 2,691  not confirmable 38.7%
-   intracellular              n= 8,085  not confirmable 28.9%
+     high            n= 2,906  not confirmable 18.4%
+     mid             n= 2,905  not confirmable 21.1%
+     low             n= 2,906  not confirmable 44.4%
+     no PaxDb value  n= 2,059  not confirmable 46.5%
+   secreted / signal peptide  n= 2,809  not confirmable 37.5%
+   intracellular              n= 7,967  not confirmable 29.3%
 
 targets on both panels: 3,720   class agreement 100.0% (same protein, same class by construction unless the two panels map different accessions)
+
+
+sensitivity to the class thresholds, share not confirmable (main analysis: min clean 3, PE1 percentile 25):
+  min clean 2, PE1 percentile 10: Olink 12.5%  SomaScan 15.6%
+  min clean 2, PE1 percentile 25: Olink 24.9%  SomaScan 29.1%
+  min clean 2, PE1 percentile 50: Olink 47.4%  SomaScan 52.9%
+  min clean 3, PE1 percentile 10: Olink 16.0%  SomaScan 20.0%
+  min clean 3, PE1 percentile 25: Olink 26.8%  SomaScan 31.5%
+  min clean 3, PE1 percentile 50: Olink 48.0%  SomaScan 53.7%
+  min clean 5, PE1 percentile 10: Olink 24.9%  SomaScan 30.9%
+  min clean 5, PE1 percentile 25: Olink 33.2%  SomaScan 39.3%
+  min clean 5, PE1 percentile 50: Olink 51.1%  SomaScan 57.3%
