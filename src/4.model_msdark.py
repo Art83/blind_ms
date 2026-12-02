@@ -59,7 +59,7 @@ gf_carry = ["disorder_fraction_foldindex", "low_complexity_fraction",
             "is_membrane", "is_secreted", "is_nuclear", "n_compartments",
             "pest_score_max", "pest_fraction", "is_in_complex", "n_complexes",
             "complex_size_max"]
-keep = ["ensg", "symbol", "tissue", "gtex_detected", "type",
+keep = ["ensg", "symbol", "tissue", "gtex_detected", "type", "gtex_measured_first",
         "log_abundance", "log_abundance_tissue", "log_abundance_global", "abundance_source",
         "frac_pos_celltypes",
         "n_tm", "has_signal", "gravy", "log_mw", "log_tryptic",
@@ -96,6 +96,31 @@ summ = [f"model_table: {len(tbl):,} IHC-present tri-source observations "
         fit(_swap_abundance(tbl[tbl["type"].isin(["measured", "not_measured"])]),
             f"Chemistry with {_other_source()} abundance"),
         ]
+
+# Subsite sensitivity. Colon, heart and skin pool two GTEx columns in the main label, so a protein has
+# two chances to be measured there. Here every tissue is called from its first GTEx column only.
+if "gtex_measured_first" in tbl.columns:
+    one = tbl.copy()
+    in_matrix = one["type"] != "not_measured"
+    first = one["gtex_measured_first"].astype(str).str.lower().eq("true")
+    one.loc[in_matrix, "gtex_detected"] = first[in_matrix].astype(int)
+    one.loc[in_matrix, "type"] = np.where(first[in_matrix], "measured", "measured_absent")
+    moved = int((one["type"] != tbl["type"]).sum())
+    two_col = sorted(t for t, s in TISSUES.items() if len(s["gtex"]) == 2)
+    summ += ["",
+             "=== subsite sensitivity (every tissue called from its first GTEx column) ===",
+             f"tissues with two GTEx columns in the main label: {', '.join(two_col)}",
+             f"rows moved from measured to measured_absent: {moved:,}",
+             "measured_absent rate among in-matrix rows, main label -> first column:"]
+    for t in sorted(tbl["tissue"].unique()):
+        a = tbl[(tbl["tissue"] == t) & (tbl["type"] != "not_measured")]
+        b = one[(one["tissue"] == t) & (one["type"] != "not_measured")]
+        summ.append(f"  {t:16s} {(a['type'] == 'measured_absent').mean():.3f} -> {(b['type'] == 'measured_absent').mean():.3f}")
+    summ += ["",
+             fit(one, "pooled, first column"),
+             "",
+             fit(one[one["type"].isin(["measured", "measured_absent"])], "Dilution, first column")]
+
 text = "\n".join(summ)
 (TAB_DIR / "model_summary.txt").write_text(text)
 print(text)

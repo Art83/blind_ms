@@ -6,6 +6,7 @@ from typing import Tuple, Any
 import pandas as pd
 import numpy as np
 from config import TISSUES, SUBSITE_AGG, IHC_ABSENT, IHC_PRESENT, RELIABILITY_ORDER, PAXDB_DIR, ISOFORM_PICK, \
+    ENSP2ENSG, PAXDB_MAP, \
     N_SPLITS, N_INNER, GBM_MAX_ITER, GBM_DEFAULT, GRID, SEL_THRESH, N_BOOT_SEL, N_BOOT_CI, N_PERM
 
 
@@ -23,10 +24,21 @@ def symbol_to_ensg(cross, tag="", verbose=True):
     return c.drop_duplicates("symbol").set_index("symbol")["ensg"]
 
 
-def _attach_ensg(df: pd.DataFrame, cross: pd.DataFrame) -> pd.DataFrame:
-    sym2ensg = symbol_to_ensg(cross, tag="paxdb")
+def load_ensp2ensg() -> pd.Series:
+    """ENSP -> ENSG from the Ensembl BioMart export"""
+    m = pd.read_csv(ENSP2ENSG, sep=None, engine="python", dtype=str)
+    out = pd.DataFrame({"ensp": m["Protein stable ID"].str.extract(r"(ENSP\d+)")[0],
+                        "ensg": m["Gene stable ID"].str.extract(r"(ENSG\d+)")[0]}).dropna().drop_duplicates()
+    return out.drop_duplicates("ensp").set_index("ensp")["ensg"]
+
+
+def _attach_ensg(df: pd.DataFrame, sym2ensg: pd.Series, ensp2ensg: pd.Series | None = None) -> pd.DataFrame:
     df = df.copy()
-    df["ensg"] = df["symbol"].map(sym2ensg)
+    by_symbol = df["symbol"].map(sym2ensg)
+    if ensp2ensg is None:
+        df["ensg"] = by_symbol
+    else:
+        df["ensg"] = df["ensp"].map(ensp2ensg).fillna(by_symbol)
     return df
 
 
@@ -55,6 +67,8 @@ def load_gtex(med: pd.DataFrame, ts:pd.DataFrame) -> (pd.DataFrame, pd.DataFrame
         level = _agg_subsites(med, gcols, SUBSITE_AGG)
         block = pd.DataFrame({"ensg": med["ensg"], "tissue": tname, "gtex_level": level})
         block["gtex_measured"] = block["gtex_level"].notna()
+        # the same call from the first GTEx column only, so that every tissue has one column (subsite sensitivity in 4)
+        block["gtex_measured_first"] = _agg_subsites(med, gcols, "first").notna()
         rows.append(block)
     long = pd.concat(rows, ignore_index=True)
     return long, cross
@@ -118,19 +132,22 @@ def _read_paxdb_file(path) -> pd.DataFrame:
 
 
 def load_paxdb(cross: pd.DataFrame):
+    sym2ensg = symbol_to_ensg(cross, tag="paxdb")
+    ensp2ensg = load_ensp2ensg() if PAXDB_MAP == "ensp_then_symbol" else None
+    print(f"PaxDb -> ENSG mapping rule: {PAXDB_MAP}")
     rows = []
     for tname, spec in TISSUES.items():
         f = PAXDB_DIR / f"{spec['paxdb']}.txt"
         if not f.exists():
             print(f"  [skip] {tname}: {f.name} not present")
             continue
-        d = _attach_ensg(_read_paxdb_file(f), cross)
+        d = _attach_ensg(_read_paxdb_file(f), sym2ensg, ensp2ensg)
         d["tissue"] = tname
         rows.append(d[["ensg", "tissue", "paxdb_ppm", "ensp", "symbol"]])
     long = pd.concat(rows, ignore_index=True) if rows else pd.DataFrame()
 
     wb_path = PAXDB_DIR / "hs_whole_body.txt"
-    wb = _attach_ensg(_read_paxdb_file(wb_path), cross)
+    wb = _attach_ensg(_read_paxdb_file(wb_path), sym2ensg, ensp2ensg)
     wb = wb.rename(columns={"paxdb_ppm": "paxdb_ppm_global"})[
             ["ensg", "paxdb_ppm_global", "ensp", "symbol"]]
     return long, wb
@@ -141,7 +158,8 @@ def _load(out):
     gene_dict = pd.read_csv(out / "gene_dict.tsv", sep="\t", dtype=str)
     gtex = pd.read_csv(out / "gtex_long.tsv", sep="\t",
                        dtype={"ensg": str, "tissue": str, "gtex_level": float})
-    gtex["gtex_measured"] = gtex["gtex_measured"].astype(str).str.lower().eq("true")
+    for c in ("gtex_measured", "gtex_measured_first"):
+        gtex[c] = gtex[c].astype(str).str.lower().eq("true")
     ihc = pd.read_csv(out / "ihc_tissue.tsv", sep="\t")
     ihc["ensg"] = ihc["ensg"].astype(str)
     ihc["ihc_present"] = ihc["ihc_present"].astype(str).str.lower().eq("true")
@@ -183,7 +201,7 @@ def build_grid(out):
     grid.loc[has_ihc_row & (grid["ihc_present"] == False), "ihc_status"] = "absent"
 
     # --- GTEx join ---
-    grid = grid.merge(gtex[["ensg", "tissue", "gtex_level", "gtex_measured"]],
+    grid = grid.merge(gtex[["ensg", "tissue", "gtex_level", "gtex_measured", "gtex_measured_first"]],
                       on=["ensg", "tissue"], how="left")
     in_gtex = grid["ensg"].isin(gtex_universe)
     is_tri = grid["tissue"].isin(tri)
@@ -212,7 +230,7 @@ def build_grid(out):
     cols = ["ensg", "symbol", "tissue",
             "ihc_status", "ihc_present", "frac_pos_celltypes",
             "n_celltypes", "n_pos_celltypes", "best_reliability",
-            "gtex_status", "gtex_level",
+            "gtex_status", "gtex_level", "gtex_measured_first",
             "paxdb_present", "paxdb_ppm", "paxdb_ppm_global",
             "agreement_class", "ms_dark_candidate"]
     return grid[cols], tri
@@ -221,27 +239,19 @@ def build_grid(out):
 def _qc(grid, tri):
     L = [f"grid rows: {len(grid):,}  ({grid['ensg'].nunique():,} genes x {grid['tissue'].nunique()} tissues)", "",
          "ihc_status:", grid["ihc_status"].value_counts(dropna=False).to_string(), "", "gtex_status:",
-         grid["gtex_status"].value_counts(dropna=False).to_string(), "", "agreement_class (tri-source tissues only):",
+         grid["gtex_status"].value_counts(dropna=False).to_string(), "", "agreement_class:",
          grid["agreement_class"].value_counts(dropna=False).to_string(), "",
          f"ms_dark_candidates: {int(grid['ms_dark_candidate'].sum()):,}"]
     md = grid[grid["ms_dark_candidate"]]
     L.append("  by gtex_status:")
     L.append("  " + md["gtex_status"].value_counts().to_string().replace("\n", "\n  "))
-    L.append("")
-    # THE number: PaxDb abundance coverage among IHC-present grid rows
-    ihc_pos = grid[grid["ihc_status"] == "present"]
-    cov_tissue = ihc_pos["paxdb_ppm"].notna().mean() if len(ihc_pos) else float("nan")
-    cov_any = (ihc_pos["paxdb_ppm"].notna() | ihc_pos["paxdb_ppm_global"].notna()).mean() if len(ihc_pos) else float("nan")
-    L.append("PaxDb abundance coverage among IHC-present rows:")
-    L.append(f"tissue-matched ppm: {cov_tissue:.1%}")
-    L.append(f"tissue OR whole-body ppm: {cov_any:.1%}   <- abundance-conditioning coverage")
 
-    # --- ten tri-source tissues only, pair- and gene-level (for manuscript ) ---
+    # --- pair- and gene-level counts (for manuscript ) ---
     t = grid[grid["tissue"].isin(list(tri))]
     p = t[t["ihc_status"] == "present"]
     scored = t[t["ihc_status"].isin(["present", "absent"])]
     L.append("")
-    L.append(f"ten tri-source tissues only ({t['tissue'].nunique()} tissues):")
+    L.append(f"pair and gene level ({t['tissue'].nunique()} tissues):")
     L.append(f"  genes with a scored IHC call: {scored['ensg'].nunique():,}")
     L.append(f"  IHC-present pairs: {len(p):,}   genes: {p['ensg'].nunique():,}")
     L.append(f"  MS-dark pairs: {int(p['ms_dark_candidate'].sum()):,} "

@@ -14,7 +14,7 @@ NEED = ["Gene", "Gene name", "Tissue", "Cell type", "Level", "Reliability"]
 # --- data ---
 enc = "utf-8"
 if not IHC_FILE.exists():
-    FileNotFoundError("HPA file not found")
+    raise FileNotFoundError(f"HPA file not found: {IHC_FILE}")
 
 df = pd.read_csv(IHC_FILE, sep="\t", dtype=str, encoding=enc, keep_default_na=False, na_values=[])
 missing = [c for c in NEED if c not in df.columns]

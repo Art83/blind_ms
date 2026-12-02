@@ -40,31 +40,28 @@ for t, spec in TISSUES.items():
                  cov_global_ppm=float(g["paxdb_ppm_global"].notna().mean()))
         rows.append(r)
 
-    wb = _read_weights(PAXDB_DIR / "hs_whole_body.txt")
-    tab = pd.DataFrame(rows)
-    tab.to_csv(QC_DIR / "paxdb_provenance.tsv", sep="\t", index=False)
-    tri_tab = tab[tab["tissue"].isin(tri)].sort_values("jiang_weight", ascending=False)
-    L = ["paxdb provenance: Jiang 2020 (GTEx-MS, the label) inside the abundance covariate", "",
-         f"{'tissue':16s} {'Jiang w':>8s} {'inputs':>6s}  {'AUC tissue ppm':>14s} {'AUC global ppm':>14s}"
-         f"{'cov tissue':>10s} {'cov global':>10s} top input"]
-    for _, r in tri_tab.iterrows():
-        L.append(f"{r['tissue']:16s} {r['jiang_weight']:8.3f} {int(r['n_input_datasets']):6d}"
-                 f"{r['auc_tissue_ppm']:14.3f} {r['auc_global_ppm']:14.3f}"
-                 f"{r['cov_tissue_ppm']:10.1%} {r['cov_global_ppm']:10.1%}"
-                 f"{r['top_dataset']} ({r['top_weight']:.2f})")
-    rt, pt = spearmanr(tri_tab["jiang_weight"], tri_tab["auc_tissue_ppm"])
-    rg, pg = spearmanr(tri_tab["jiang_weight"], tri_tab["auc_global_ppm"])
-    L.append("")
-    L.append(f"Spearman(Jiang weight, abundance only AUC): tissue ppm r={rt:+.2f} p={pt:.3f} "
-             f"global ppm r={rg:+.2f} p={pg:.3f}")
-    jw_wb = sum(v for k, v in wb.items() if JIANG_TAG in k)
-    pa_wb = sum(v for k, v in wb.items() if "PeptideAtlas" in k or "PA_" in k or "Build" in k or "peptideatla" in k)
-    L.append(f"whole body dataset: {len(wb)} inputs, Jiang weight {jw_wb:.3f}, "
-             f"PeptideAtlas-derived weight {pa_wb:.2f}")
-    L.append("")
-    L.append("side panels (no gtex column): " + ", ".join(
-        (f"{r['tissue']} Jiang w {r['jiang_weight']:.3f}" if r["n_input_datasets"] else f"{r['tissue']}")
-        for _, r in tab[~tab["tissue"].isin(tri)].iterrows()))
-    text = "\n".join(L)
-    (QC_DIR / "paxdb_provenance.txt").write_text(text)
-    print(text)
+
+wb = _read_weights(PAXDB_DIR / "hs_whole_body.txt")
+tab = pd.DataFrame(rows)
+tab.to_csv(QC_DIR / "paxdb_provenance.tsv", sep="\t", index=False)
+tri_tab = tab[tab["tissue"].isin(tri)].sort_values("jiang_weight", ascending=False)
+L = ["paxdb provenance: Jiang 2020 (GTEx-MS, the label) inside the abundance covariate", "",
+     f"{'tissue':16s} {'Jiang w':>8s} {'inputs':>6s}  {'AUC tissue ppm':>14s} {'AUC global ppm':>14s}"
+     f"{'cov tissue':>10s} {'cov global':>10s} top input"]
+for _, r in tri_tab.iterrows():
+    L.append(f"{r['tissue']:16s} {r['jiang_weight']:8.3f} {int(r['n_input_datasets']):6d}"
+             f"{r['auc_tissue_ppm']:14.3f} {r['auc_global_ppm']:14.3f}"
+             f"{r['cov_tissue_ppm']:10.1%} {r['cov_global_ppm']:10.1%}"
+             f"{r['top_dataset']} ({r['top_weight']:.2f})")
+rt, pt = spearmanr(tri_tab["jiang_weight"], tri_tab["auc_tissue_ppm"])
+rg, pg = spearmanr(tri_tab["jiang_weight"], tri_tab["auc_global_ppm"])
+L.append("")
+L.append(f"Spearman(Jiang weight, abundance only AUC): tissue ppm r={rt:+.2f} p={pt:.3f} "
+         f"global ppm r={rg:+.2f} p={pg:.3f}")
+jw_wb = sum(v for k, v in wb.items() if JIANG_TAG in k)
+pa_wb = sum(v for k, v in wb.items() if "PeptideAtlas" in k or "PA_" in k or "Build" in k or "peptideatla" in k)
+L.append(f"whole body dataset: {len(wb)} inputs, Jiang weight {jw_wb:.3f}, "
+         f"PeptideAtlas-derived weight {pa_wb:.2f}")
+text = "\n".join(L)
+(QC_DIR / "paxdb_provenance.txt").write_text(text)
+print(text)

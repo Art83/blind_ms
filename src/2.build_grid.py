@@ -4,12 +4,14 @@ Merging the three harmonized sources into one analysis ready source, one row per
 class, and the MS-dark candidate flag.
 
 Concept decisions:
-1. Core is hpa(ihc) vs gtex (because both yield true negatives).
+1. Core is hpa(ihc) vs gtex. Both report an explicit negative call, but neither is a
+true negative for the other (MS quantifies most pairs IHC scores as not detected), so
+later analyses condition on IHC-present only.
 2. paxdb is positive-only, so it never votes on absence. it contributes
 abundance (paxdb_ppm, paxdb_ppm_global) and a corroborating MS positive.
 3. gtex absence is split into measured_absent (in matrix, NA this tissue)
-vs not_measured (not in the gtex matrix at all). These are different
-types of MS-dark and are kept distinct.
+vs not_measured (not in the gtex matrix at all, which has a floor on the number of
+tissues with a value, see load_gtex.py). These are different types of MS-dark and are kept distinct.
 """
 from config import TAB_DIR
 from utils import _qc, build_grid

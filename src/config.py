@@ -20,14 +20,17 @@ GTEX_MEDIAN = DATA_DIR / "gtex_protein_tissue_median.csv"
 GTEX_TS = DATA_DIR / "gtex_protein_ts_score.csv"
 IHC_FILE = DATA_DIR / "normal_ihc_data.tsv"
 PAXDB_DIR = DATA_DIR / "paxdb"
+ENSP2ENSG = DATA_DIR / "ensp2ensg.txt"   # Ensembl BioMart: Gene stable ID, Protein stable ID
 
 # --- gene key -------------------------------------------------------------
-# ENSG is the unifying key. GTEx is ENSG-native, HPA is ENSG-native, PaxDb is
-# ENSP and is mapped to ENSG by HGNC symbol via the HPA gene dictionary (load_ihc.py).
+# ENSG is the unifying key. GTEx is ENSG-native, HPA is ENSG-native, PaxDb is ENSP.
+# PAXDB_MAP sets how PaxDb reaches ENSG:
+#   "symbol"            HGNC symbol via the HPA gene dictionary (load_ihc.py)
+#   "ensp_then_symbol"  Ensembl protein ID first (ENSP2ENSG), symbol where the ENSP is not in Ensembl
 GENE_KEY = "ensg"
+PAXDB_MAP = "ensp_then_symbol"
 
-# The tri-source intersection is 10 tissues. kidney + lymph_node have no
-# GTEx-MS column, so they are IHC+PaxDb only (gtex = None).
+# The ten tissues covered by all three sources.
 #
 # SUBSITE_AGG controls how multi-column GTEx tissues collapse: "mean" or "first".
 SUBSITE_AGG = "mean"
@@ -43,9 +46,6 @@ TISSUES = {
     "spleen": dict(paxdb="spleen", gtex=["Spleen"], hpa="Spleen"),
     "stomach": dict(paxdb="stomach", gtex=["Stomach"], hpa="Stomach"),
     "testis": dict(paxdb="testis", gtex=["Testis"], hpa="Testis"),
-    # two source organs (no gtex):
-    "kidney": dict(paxdb="kidney", gtex=None, hpa="Kidney"),
-    "lymph_node": dict(paxdb="lymph_node", gtex=None, hpa="Lymph node")
 }
 
 # --- HPA IHC Level handling ----------------------------------------------

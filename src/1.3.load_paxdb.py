@@ -1,8 +1,9 @@
 """
 Load PaxDb into a long table, mapped to ENSG.
 
-note: PaxDb is ENSP based. We attach ENSG via HGNC symbol using the HPA gene dictionary
-written by load_ihc.py. ENSP is retained for QC.
+note: PaxDb is ENSP based. ENSG is attached by the rule in config.PAXDB_MAP: by HGNC symbol
+using the HPA gene dictionary written by load_ihc.py, or by Ensembl protein ID first with the
+symbol as fallback.
 """
 
 import sys
@@ -26,6 +27,6 @@ mapped = long["ensg"].notna().mean() if len(long) else 0
 # --- summary ---
 print(f"paxdb_long: {len(long):,} rows across {long['tissue'].nunique()} tissues"
       if len(long) else "paxdb_long: empty")
-print(f"symbol -> ENSG mapped: {mapped:.1%}")
+print(f"tissue rows mapped to ENSG: {mapped:.1%}")
 print(f"paxdb_wholebody: {len(wb):,} proteins, "
       f"{wb['ensg'].notna().mean():.1%} mapped to ENSG")
