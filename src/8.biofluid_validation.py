@@ -159,7 +159,7 @@ def build_set(fluid, arm, master, resolve, notes, aff_cache):
 
 def annotate(g, out):
     pred = pd.read_csv(out / "ml_per_gene_predictions.tsv", sep="\t").drop_duplicates("ensg")
-    keep = [c for c in ("ensg", "p_detect_intrinsic", "p_detect_practical", "p_detect_full", "top_dark_reason") if c in pred.columns]
+    keep = [c for c in ("ensg", "p_detect_intrinsic", "p_detect_full", "top_dark_reason") if c in pred.columns]
     g = g.merge(pred[keep], on="ensg", how="left")
     fp = pd.read_csv(out / "features_protein.tsv", sep="\t", low_memory=False).drop_duplicates("ensg")
     cols = [c for c in FEAT_COLS if c in fp.columns and c != "uniprot"]

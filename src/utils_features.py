@@ -329,10 +329,8 @@ def build_features(path_uniprot, path_gene_dict):
     print(f"ensg with >1 UniProt entry: {n_multi:,}; median tryptic spread "
           f"across isoforms {spread.median():.0f} (isoform pick = {ISOFORM_PICK})")
 
-    # merge the transcript block (feature_transcript.py) and the annotation
-    # block (feature_annotation.py) by ENSG.
-    for name, path in (("transcript", TAB_DIR / "features_transcript.tsv"),
-                       ("annotation", TAB_DIR / "features_annotation.tsv")):
+    # merge the annotation block (feature_annotation.py) by ENSG.
+    for name, path in (("annotation", TAB_DIR / "features_annotation.tsv"),):
         if not path.exists():
             print(f"{name} {path.name} not found, block absent")
             continue
@@ -343,108 +341,10 @@ def build_features(path_uniprot, path_gene_dict):
         feats = feats.merge(t, on="ensg", how="left")
         print(f"{name} {t.shape[1] - 1} columns, genes with a row in the block "
               f"{feats[t.columns[1]].notna().mean():.1%}")
-    for c in ("is_in_complex", "n_complexes", "in_large_complex", "n_conserved_mirna_sites",
-              "n_mirna_families", "uorf_count", "has_uorf", "rbp_n_binding_rbps",
-              "rbp_hur_binding", "rbp_hnrnp_binding", "rbp_pumilio_binding", "rbp_binding_density"):
+    for c in ("is_in_complex", "n_complexes", "in_large_complex"):
         if c in feats.columns:
             feats[c] = feats[c].fillna(0)
     return feats
-
-
-# Transcript level features
-_B = "TCAG"
-CODON_AA = dict(zip((a + b + c for a in _B for b in _B for c in _B),
-                    "FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG"))
-STOP = {"TAA", "TAG", "TGA"}
-
-
-def codon_weights(cds_list):
-    # Sharp & Li 1987 relative adaptiveness: codon count / count of the most used synonymous codon; Met, Trp, stops excluded
-    from collections import Counter
-    n = Counter(c[i:i + 3] for c in cds_list for i in range(0, len(c) - 2, 3))
-    top = {}
-    for cod, aa in CODON_AA.items():
-        if aa not in "MW*":
-            top[aa] = max(top.get(aa, 0), n[cod])
-    return {cod: n[cod] / top[aa] for cod, aa in CODON_AA.items() if aa not in "MW*" and top[aa]}
-
-
-def cai(cds, w):
-    import math
-    logs = [math.log(w[cds[i:i + 3]]) for i in range(0, len(cds) - 2, 3) if w.get(cds[i:i + 3], 0) > 0]
-    return math.exp(sum(logs) / len(logs)) if logs else float("nan")
-
-
-def kozak_score(seq, atg):
-    # Number of the two key Kozak positions matched: purine at -3 and G at +4 (A of ATG = +1).
-    # 2 = strong, 1 = adequate, 0 = weak (Kozak 1986; Hernandez et al. 2019). NaN if -3 is not in the transcript.
-    # Same code as hpa_to_tabula_rev/src/fasta.py.
-    if atg < 3 or atg + 3 >= len(seq):
-        return float("nan")
-    return int(seq[atg - 3] in "AG") + int(seq[atg + 3] == "G")
-
-
-def find_cds(seq):
-    # Longest ATG-to-stop open reading frame of at least 30 nt; not the annotated CDS
-    best = None
-    for m in re.finditer("ATG", seq):
-        start = m.start()
-        for j in range(start, len(seq) - 2, 3):
-            if seq[j:j + 3] in STOP:
-                if j - start >= 30 and (best is None or j - start > best[1] - best[0]):
-                    best = (start, j)
-                break
-    return best
-
-
-def cdna_record(ensg, seq):
-    L = len(seq)
-    if L == 0:
-        return None
-    rec = {"ensg": ensg, "manual_gc_content": (seq.count("G") + seq.count("C")) / L * 100,
-           "cai": float("nan"), "kozak_score": float("nan"), "utr5_length": float("nan"),
-           "utr3_length": float("nan"), "cds_length": float("nan"), "utr5_gc": float("nan"),
-           "utr3_gc": float("nan"), "utr3_to_cds_ratio": float("nan")}
-    orf = find_cds(seq)
-    if orf is None:
-        return rec
-    atg, stop = orf
-    cds = seq[atg:stop]
-    utr3_start = stop + 3
-    utr5, utr3 = seq[:atg], seq[utr3_start:]
-    rec.update(_cds=cds, kozak_score=kozak_score(seq, atg), utr5_length=atg,
-               utr3_length=max(0, L - utr3_start), cds_length=stop - atg,
-               utr5_gc=((utr5.count("G") + utr5.count("C")) / len(utr5) * 100) if utr5 else float("nan"),
-               utr3_gc=((utr3.count("G") + utr3.count("C")) / len(utr3) * 100) if utr3 else float("nan"),
-               utr3_to_cds_ratio=max(0, L - utr3_start) / (stop - atg))
-    return rec
-
-
-def parse_cdna(path):
-    rows, cur, buf = [], None, []
-    with open(path) as fh:
-        for line in fh:
-            line = line.strip()
-            if not line:
-                continue
-            if line.startswith(">"):
-                if cur:
-                    r = cdna_record(cur, "".join(buf).upper())
-                    if r:
-                        rows.append(r)
-                cur, buf = line[1:].split("|")[0].split(".")[0].strip(), []
-            else:
-                buf.append(line)
-    if cur:
-        r = cdna_record(cur, "".join(buf).upper())
-        if r:
-            rows.append(r)
-    # reference set for the codon weights is every canonical CDS in the file
-    w = codon_weights([r["_cds"] for r in rows if "_cds" in r])
-    for r in rows:
-        if "_cds" in r:
-            r["cai"] = cai(r.pop("_cds"), w)
-    return pd.DataFrame(rows).drop_duplicates("ensg")
 
 
 def corum(sym2ensg, path_to_corum):
@@ -470,132 +370,6 @@ def corum(sym2ensg, path_to_corum):
     n = r["ensg"].notna().sum()
     print(f"CORUM {len(df):,} human complexes, {len(r):,} subunit symbols, {n:,} mapped to ENSG ({n / len(r):.1%})")
     return r.dropna(subset=["ensg"]).drop_duplicates("ensg").drop(columns="symbol")
-
-
-def targetscan(sym2ensg, ts_summary_path, ts_gene_info_path, human_id):
-    if not ts_summary_path.exists():
-        print(f"TargetScan {ts_summary_path.name} missing")
-        return None
-    df = pd.read_csv(ts_summary_path, sep="\t", on_bad_lines="skip")
-    n_raw = len(df)
-    df = df[pd.to_numeric(df["Species ID"], errors="coerce") == human_id].copy()
-    df["Total num conserved sites"] = pd.to_numeric(df["Total num conserved sites"], errors="coerce").fillna(0).astype(int)
-    df["_tx"] = df["Transcript ID"].astype(str).str.split(".").str[0]
-    via_tx = 0
-    n_human = len(df)
-    if ts_gene_info_path.exists():
-        gi = pd.read_csv(ts_gene_info_path, sep="\t", on_bad_lines="skip")
-        gi = gi[pd.to_numeric(gi["Species ID"], errors="coerce") == human_id]
-        # one transcript per gene: TargetScan's representative transcript, as in hpa_to_tabula_rev
-        rep = set(gi.loc[gi["Representative transcript?"] == 1, "Transcript ID"].astype(str).str.split(".").str[0])
-        df = df[df["_tx"].isin(rep)].copy()
-        gi = pd.DataFrame({"_tx": gi["Transcript ID"].astype(str).str.split(".").str[0],
-                           "ensg": gi["Gene ID"].astype(str).str.split(".").str[0]}).drop_duplicates("_tx")
-        df = df.merge(gi, on="_tx", how="left")
-        via_tx = int(df["ensg"].notna().sum())
-    else:
-        df["ensg"] = None
-    df["ensg"] = df["ensg"].where(df["ensg"].notna(), df["Gene Symbol"].map(sym2ensg))
-    n_unmapped = int(df["ensg"].isna().sum())
-    df = df.dropna(subset=["ensg"])
-    agg = df.groupby("ensg").agg(n_conserved_mirna_sites=("Total num conserved sites", "sum"),
-                                 n_mirna_families=("miRNA family", "nunique")).reset_index()
-    print(f"TargetScan {n_raw:,} rows, human rows {n_human:,}, on representative transcripts {len(df) + n_unmapped:,}, "
-          f"mapped via Gene_info {via_tx:,}, via symbol {len(df) - via_tx:,}, unmapped {n_unmapped:,}; {len(agg):,} genes, "
-          f"{int((agg['n_conserved_mirna_sites'] > 0).sum()):,} with at least one conserved site")
-    return agg
-
-
-def uorfs(sorf_path):
-    if not sorf_path.exists():
-        print(f"sORFs {sorf_path.name} missing")
-        return None
-    s = pd.read_csv(sorf_path, low_memory=False)
-    s.columns = [c.lower().strip() for c in s.columns]
-    if "gene_id" not in s.columns:
-        raise ValueError(f"sORFs export has no gene_id column: {list(s.columns[:10])}")
-    s["ensg"] = s["gene_id"].astype(str).str.split(".").str[0]
-    g = s.groupby("ensg")
-    agg = pd.DataFrame({"uorf_count": g.size(), "uorf_max_length_aa": g["sorf_length"].max(),
-                        "uorf_mean_length_aa": g["sorf_length"].mean(),
-                        "uorf_mean_phastcon": g["phastcon"].mean()}).reset_index()
-    agg["has_uorf"] = 1
-    print(f"sORFs.org {len(s):,} sORFs, {len(agg):,} genes with a 5'UTR sORF")
-    return agg
-
-
-def eclip(eclip_path, gene_coords, eclip_meta, refresh=False):
-    import gzip
-    cache = TAB_DIR / "eclip_binding.tsv"
-    gc = pd.read_csv(gene_coords, sep="\t", low_memory=False)
-    gc.columns = ["ensg", "chrom", "start", "end"]
-    gc["ensg"] = gc["ensg"].astype(str).str.split(".").str[0]
-    gc["chrom"] = gc["chrom"].astype(str)
-    gc = gc[gc["chrom"].str.match(r"^(\d+|X|Y|MT)$")]
-    if cache.exists() and not refresh:
-        b = pd.read_csv(cache, sep="\t", dtype=str, keep_default_na=False)
-        binding = {e: set(r.split(";")) - {""} for e, r in zip(b["ensg"], b["rbps"])}
-        print(f"eCLIP cached {cache.name}: {len(binding):,} genes with a peak")
-    else:
-        beds = sorted(list(eclip_path.glob("*.bed.gz")) + list(eclip_path.glob("*.bed"))) if eclip_path.exists() else []
-        # one peak file per experiment: the GRCh38 file ENCODE lists for replicates 1 and 2 together
-        # (file names are RBP_CELL_ACCESSION.bed.gz), as in hpa_to_tabula_rev
-        meta = pd.read_csv(eclip_meta, sep="\t", low_memory=False)
-        merged = set(meta.loc[(meta["Biological replicate(s)"].astype(str) == "1, 2")
-                             & (meta["File assembly"] == "GRCh38"), "File accession"])
-        n_all = len(beds)
-        beds = [b for b in beds if b.name.split(".")[0].split("_")[-1] in merged]
-        print(f"eCLIP {n_all} bed files in folder, {len(beds)} merged-replicate GRCh38 files used "
-              f"({len({b.name.split('_')[0] for b in beds})} RBPs)")
-        if not beds:
-            return None
-        genes_by_chrom = {c: (g["ensg"].values, g["start"].values.astype(int), g["end"].values.astype(int))
-                          for c, g in gc.groupby("chrom")}
-        binding = {}
-        for i, bed in enumerate(beds, 1):
-            rbp = bed.name.split("_")[0].upper()
-            opener = gzip.open if bed.name.endswith(".gz") else open
-            peaks = []
-            with opener(bed, "rt") as fh:
-                for line in fh:
-                    if line.startswith(("#", "track", "browser")):
-                        continue
-                    p = line.rstrip("\n").split("\t")
-                    if len(p) >= 3:
-                        try:
-                            peaks.append((p[0].replace("chr", "", 1), int(p[1]), int(p[2])))
-                        except ValueError:
-                            pass
-            if not peaks:
-                continue
-            pk = pd.DataFrame(peaks, columns=["chrom", "ps", "pe"])
-            for chrom, cp in pk.groupby("chrom"):
-                if chrom not in genes_by_chrom:
-                    continue
-                ens, gs, ge = genes_by_chrom[chrom]
-                order = np.argsort(cp["ps"].values)
-                ps = cp["ps"].values[order]
-                pe_cummax = np.maximum.accumulate(cp["pe"].values[order])
-                idx = np.searchsorted(ps, ge, side="left")
-                hit = (idx > 0) & (pe_cummax[np.maximum(idx - 1, 0)] > gs)
-                for e in ens[hit]:
-                    binding.setdefault(e, set()).add(rbp)
-            if i % 100 == 0:
-                print(f"...{i} of {len(beds)} bed files")
-        pd.DataFrame({"ensg": list(binding), "rbps": [";".join(sorted(r)) for r in binding.values()]}) \
-            .to_csv(cache, sep="\t", index=False)
-        print(f"eCLIP {len(beds)} bed files, {len(binding):,} genes with at least one overlapping peak, cached to {cache.name}")
-    rows = [dict(ensg=e, rbp_n_binding_rbps=len(r),
-                 rbp_hur_binding=int(any(x in {"ELAVL1", "HUR"} for x in r)),
-                 rbp_hnrnp_binding=int(any(x.startswith("HNRNP") for x in r)),
-                 rbp_pumilio_binding=int(any(x in {"PUM1", "PUM2"} for x in r)))
-            for e, r in binding.items() if r]
-    out = pd.DataFrame(rows)
-    # bound RBPs per kb of gene span, the same region the overlap is counted over
-    span = gc.assign(span_kb=(gc["end"].astype(int) - gc["start"].astype(int) + 1) / 1000.0)[["ensg", "span_kb"]]
-    out = out.merge(span.drop_duplicates("ensg"), on="ensg", how="left")
-    out["rbp_binding_density"] = out["rbp_n_binding_rbps"] / out["span_kb"]
-    return out.drop(columns="span_kb")
 
 
 # AlphaFold
@@ -663,62 +437,6 @@ def af_summary(pl, m_start, m_end):
     return dict(af_plddt_mean=float(vals.mean()), af_frac_lt50=float(lt50.mean()),
                 af_frac_lt70=float((vals < 70).mean()), af_frac_gt90=float((vals > 90).mean()),
                 af_longest_lt50_run=int(longest), af_coverage=float(len(vals) / n_mature))
-
-
-def read_half_life(sym2ensg, path_to_HL, human_types, qual):
-    if not path_to_HL.exists():
-        print(f"half-life {path_to_HL.name} not found")
-        return None
-    h = pd.read_csv(path_to_HL, na_values=["#N/A"])
-    val_cols = [c for c in h.columns if c.endswith("half_life") and any(c.startswith(t) for t in human_types)]
-    rows = []
-    for _, r in h.iterrows():
-        vals = []
-        for c in val_cols:
-            q = r.get(c.replace("half_life", "dataQual"))
-            v = r[c]
-            if pd.notna(v) and isinstance(q, str) and q in qual:
-                vals.append(float(v))
-        if vals:
-            rows.append(dict(symbol=r["gene_name"], hl_log2_hours=float(np.log2(np.median(vals))),
-                             hl_n_values=len(vals)))
-    d = pd.DataFrame(rows)
-    d["ensg"] = d["symbol"].map(sym2ensg)
-    n = d["ensg"].notna().sum()
-    print(f"half-life {len(h):,} symbols in file, {len(d):,} with a usable human value, {n:,} mapped to ENSG")
-    return d.dropna(subset=["ensg"]).drop_duplicates("ensg").drop(columns="symbol")
-
-
-def _boot_auc(y, p, n=1000, seed=1):
-    from sklearn.metrics import roc_auc_score
-    rng = np.random.default_rng(seed)
-    b = []
-    for _ in range(n):
-        i = rng.integers(0, len(y), len(y))
-        if len(np.unique(y[i])) > 1:
-            b.append(roc_auc_score(y[i], p[i]))
-    return float(roc_auc_score(y, p)), float(np.percentile(b, 2.5)), float(np.percentile(b, 97.5))
-
-
-def _boot_diff(y, pa, pb, n=1000, seed=2):
-    from sklearn.metrics import roc_auc_score
-    rng = np.random.default_rng(seed)
-    d = []
-    for _ in range(n):
-        i = rng.integers(0, len(y), len(y))
-        if len(np.unique(y[i])) > 1:
-            d.append(roc_auc_score(y[i], pa[i]) - roc_auc_score(y[i], pb[i]))
-    return (float(roc_auc_score(y, pa) - roc_auc_score(y, pb)),
-            float(np.percentile(d, 2.5)), float(np.percentile(d, 97.5)))
-
-
-def _oof_auc(X, y, groups, seed=0):
-    from sklearn.ensemble import HistGradientBoostingClassifier
-    from sklearn.model_selection import StratifiedGroupKFold, cross_val_predict
-    cv = StratifiedGroupKFold(5, shuffle=True, random_state=seed)
-    gbm = HistGradientBoostingClassifier(max_iter=300, learning_rate=0.05,
-                                         max_depth=4, random_state=0)
-    return cross_val_predict(gbm, X, y, cv=cv, groups=groups, method="predict_proba")[:, 1]
 
 
 def digest_with(seq, rule):

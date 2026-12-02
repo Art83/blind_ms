@@ -413,7 +413,7 @@ def _build_table(out):
         st = pd.read_csv(st_path, sep="\t").drop(columns=["ensg"], errors="ignore")
         feats = feats.merge(st, on="uniprot", how="left")
     else:
-        print("features_structure.tsv not found -> AlphaFold and half-life groups unavailable")
+        print("features_structure.tsv not found -> AlphaFold group unavailable")
     df = g.merge(feats, on="ensg", how="left")
     n_dup = int(df["ensg"].duplicated().sum())
     if n_dup:
@@ -491,22 +491,33 @@ def nested_oof(df, groups, seed=0, tune=False):
     return oof_gbm, oof_log, sel_freq, chosen
 
 
-def _boot_ci(y, p, fn, n=N_BOOT_CI, seed=1):
+def _boot_samples(n_rows, groups, n, seed):
+    """Bootstrap row indices; with groups, whole groups (all rows of a gene) are resampled."""
     rng = np.random.default_rng(seed)
-    vals = []
+    if groups is None:
+        for _ in range(n):
+            yield rng.integers(0, n_rows, n_rows)
+        return
+    ids, inv = np.unique(np.asarray(groups), return_inverse=True)
+    order = np.argsort(inv, kind="stable")
+    bounds = np.searchsorted(inv[order], np.arange(len(ids) + 1))
     for _ in range(n):
-        idx = rng.integers(0, len(y), len(y))
+        g = rng.integers(0, len(ids), len(ids))
+        yield np.concatenate([order[bounds[k]:bounds[k + 1]] for k in g])
+
+
+def _boot_ci(y, p, fn, n=N_BOOT_CI, seed=1, groups=None):
+    vals = []
+    for idx in _boot_samples(len(y), groups, n, seed):
         if len(np.unique(y[idx])) < 2:
             continue
         vals.append(fn(y[idx], p[idx]))
     return float(fn(y, p)), float(np.percentile(vals, 2.5)), float(np.percentile(vals, 97.5))
 
 
-def _diff_ci(y, p_a, p_b, fn, n=N_BOOT_CI, seed=2):
-    rng = np.random.default_rng(seed)
+def _diff_ci(y, p_a, p_b, fn, n=N_BOOT_CI, seed=2, groups=None):
     d = []
-    for _ in range(n):
-        idx = rng.integers(0, len(y), len(y))
+    for idx in _boot_samples(len(y), groups, n, seed):
         if len(np.unique(y[idx])) < 2:
             continue
         d.append(fn(y[idx], p_a[idx]) - fn(y[idx], p_b[idx]))

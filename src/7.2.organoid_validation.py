@@ -1,7 +1,7 @@
 """
 Orthogonal validation of the MS-detectability model in iPSC cerebral organoids
 measured on three platforms (DIA-NN MS, SomaScan 11k, Olink Explore HT) in two
-compartments (organoid lysate, conditioned media), two cell lines (TDR1
+matrices (organoid lysate, conditioned media), two cell lines (TDR1
 control, TDR4 AD), five organoids each.
 
 Consumes organoid_platforms.py output (LoD-based per-sample detection with
@@ -38,12 +38,10 @@ Tests this scripts runs:
   T6  inference-dark   proteins with no unique tryptic peptide, or most peptides shared,
                        vs MS detection at matched affinity abundance.
 
-  T7  lysate to media  paired: affinity-present in both compartments, MS keeps the
+  T7  lysate to media  paired: affinity-present in both matrices, MS keeps the
                        protein in media or loses it. Secretion route vs structure.
 
   T8  calibration      GTEx-trained probability vs observed organoid MS detection, by decile
-
-  T9  missing proteome PE2-4 proteins affinity-present in organoids
 """
 from __future__ import annotations
 import numpy as np
@@ -168,7 +166,7 @@ def t1_presence(g, L):
     L.append("")
 
 
-def t2_core(g, L, pred_col="p_detect_intrinsic", head="T2 CORE", note=True):
+def t2_core(g, L, pred_col="p_detect_intrinsic", head="T2 CORE"):
     L.append(f"{head}MS detection ~ {pred_col} + affinity abundance, per platform:")
     for arm in ARMS:
         L.append(f"   [{arm}]")
@@ -186,9 +184,6 @@ def t2_core(g, L, pred_col="p_detect_intrinsic", head="T2 CORE", note=True):
         both["z_soma"] = both["soma_abund"]
         both["z_olink"] = both["olink_abund"]
         logit(both, "ms_present", ["z_struct", "z_soma", "z_olink"], "both      pooled ", L)
-    if note:
-        L.append(" -> z_struct positive and significant with a non-MS abundance term in the model,")
-        L.append("in both compartments and both lines, is the chemistry claim.")
     L.append("")
 
 
@@ -222,7 +217,6 @@ def t2_abundance_strata(g, L, pred_col="p_detect_intrinsic"):
 def t3_specificity(g, L):
     L.append("T3 platform specificity, same predictors against SomaScan vs Olink disagreement:")
     L.append("outcome = present on exactly one affinity platform, among proteins on both panels.")
-    L.append(" a score that predicts MS loss but not affinity disagreement measures MS chemistry.")
     for arm in ARMS:
         d = g[g["arm"] == arm].copy()
         panel = d.dropna(subset=["soma_abund", "olink_abund"]).copy()
@@ -311,7 +305,7 @@ def t6_inference(g, L, out):
 
 
 def t7_paired(g, L):
-    L.append("T7 lysate to media (paired), affinity-present in both compartments and MS-present in lysate:")
+    L.append("T7 lysate to media (paired), affinity-present in both matrices and MS-present in lysate:")
     L.append("outcome = MS still present in media. Secretion route vs structure vs abundance change.")
     o = g[g["arm"] == "Organoid"].set_index("ensg")
     m = g[g["arm"] == "Media"].set_index("ensg")
@@ -344,28 +338,11 @@ def t8_calibration(g, L):
     L.append("")
 
 
-def t9_missing(g, L, out):
-    p = out / "proteome_census.tsv"
-    pe = pd.read_csv(p, sep="\t", usecols=["uniprot", "pe", "p_seq"])
-    d = g.merge(pe, on="uniprot", how="inner")
-    cand = d[(d["pe"].isin([2, 3, 4])) & (d["aff_present"] == 1)]
-    L.append("T9 missing proteome. PE2-4 proteins above affinity LoD in organoids (candidates, cross-reactivity not excluded):")
-    for arm in ARMS:
-        c = cand[cand["arm"] == arm]
-        L.append(f"   {arm:9s} PE2-4 on panels {int((d[d['arm'] == arm]['pe'].isin([2, 3, 4])).sum()):,}, "
-                 f"affinity-present {len(c):,}, on both affinity platforms {int(((c['soma_present'] == 1) & (c['olink_present'] == 1)).sum()):,}, "
-                 f"MS-detected {int(c['ms_present'].sum()):,}, median sequence only P(detect) {c['p_seq'].median():.2f}")
-    cols = ["arm", "ensg", "uniprot", "pe", "p_seq", "soma_present", "olink_present", "ms_present", "aff_abund_z", "pep_n_unique"]
-    cand[[c for c in cols if c in cand.columns]].sort_values("aff_abund_z", ascending=False).to_csv(
-        out / "organoid_missing_proteome_candidates.csv", index=False)
-    L.append("")
-
-
 g = annotate(gene_table(TAB_DIR), TAB_DIR)
 g.to_csv(TAB_DIR / "organoid_gene_table.tsv", sep="\t", index=False)
 
-L = ["ogranoid detectability (three platforms, two compartments, two lines)", "",
-     "design: 5 TDR1 (control) + 5 TDR4 (AD) organoids per compartment on every platform.",
+L = ["organoid detectability (three platforms, lysate and media, two lines)", "",
+     "design: 5 TDR1 (control) + 5 TDR4 (AD) organoids per matrix on every platform.",
      "genotype is confounded with line, so line is a replication tool and no disease claim is made.",
      f"presence = above LoD in >= {PRESENT_FRAC:.0%} of samples (organoid_platforms.py).", ""]
 for arm in ARMS:
@@ -379,7 +356,7 @@ t0_concordance(g, L)
 t_reliability(TAB_DIR, L)
 t1_presence(g, L)
 t2_core(g, L)
-t2_core(g, L, pred_col="tryptic_per_kda", head="T2b raw feature", note=False)
+t2_core(g, L, pred_col="tryptic_per_kda", head="T2b raw feature")
 t2_abundance_strata(g, L)
 t3_specificity(g, L)
 t4_graded(g, L)
@@ -387,7 +364,6 @@ t5_quant(g, L)
 t6_inference(g, L, TAB_DIR)
 t7_paired(g, L)
 t8_calibration(g, L)
-t9_missing(g, L, TAB_DIR)
 text = "\n".join(L)
 (TAB_DIR / "organoid_validation.txt").write_text(text)
 print(text)

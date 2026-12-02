@@ -8,13 +8,15 @@ from __future__ import annotations
 import warnings
 warnings.filterwarnings("ignore")
 import re
-from sklearn.ensemble import HistGradientBoostingClassifier
+import numpy as np
 from sklearn.metrics import roc_auc_score
+from sklearn.model_selection import StratifiedGroupKFold, cross_val_predict
 from scipy.stats import mannwhitneyu
 import pandas as pd
 import uniprot_annot as UA
-from utils_features import AA_MASS, _mol_weight, _tryptic_count, _pI, _gravy, sequence_composition, _boot_auc, _boot_diff, _oof_auc
-from config import DATA_DIR, TAB_DIR
+from utils_features import AA_MASS, _mol_weight, _tryptic_count, _pI, _gravy, sequence_composition
+from utils import gbm, _boot_ci, _diff_ci
+from config import DATA_DIR, TAB_DIR, N_SPLITS
 
 PE_FILE = DATA_DIR / "uniprot_human.tsv"
 PE_FILE_OLD = DATA_DIR / "uniprotkb_pe.tsv"
@@ -30,6 +32,15 @@ def gene_label(out):
     g = mt.groupby("ensg")["gtex_detected"].mean().reset_index()
     g["y"] = (g["gtex_detected"] > 0).astype(int)
     return g[["ensg", "y"]]
+
+
+def _boot_median_diff(a, b, n=2000, seed=3):
+    """median(a) - median(b) with a bootstrap 95% CI, each group resampled."""
+    rng = np.random.default_rng(seed)
+    a = np.asarray(a, dtype=float)
+    b = np.asarray(b, dtype=float)
+    d = np.array([np.median(rng.choice(a, len(a))) - np.median(rng.choice(b, len(b))) for _ in range(n)])
+    return float(np.median(a) - np.median(b)), float(np.percentile(d, 2.5)), float(np.percentile(d, 97.5))
 
 
 def seq_features(seq, m_start=1, m_end=None):
@@ -101,13 +112,15 @@ train = pe.dropna(subset=["y"]).copy()
 Xtr = train[FEATS].astype(float).values
 ytr = train["y"].astype(int).values
 grp = train["ensg"].values
-# group by gene so isoforms of one ENSG cannot straddle train/test (leakage)
-oof = _oof_auc(Xtr, ytr, grp)
-auc, lo, hi = _boot_auc(ytr, oof)
+# group by gene so isoforms of one ENSG cannot straddle train/test (leakage); bootstrap resamples genes
+cv = StratifiedGroupKFold(N_SPLITS, shuffle=True, random_state=0)
+oof = cross_val_predict(gbm(), Xtr, ytr, cv=cv, groups=grp, method="predict_proba")[:, 1]
+auc, lo, hi = _boot_ci(ytr, oof, roc_auc_score, groups=grp)
 if have_pep:
-    oof0 = _oof_auc(train[SEQ_FEATS].astype(float).values, ytr, grp)
-    auc0, lo0, hi0 = _boot_auc(ytr, oof0)
-    gain = _boot_diff(ytr, oof, oof0)
+    oof0 = cross_val_predict(gbm(), train[SEQ_FEATS].astype(float).values, ytr, cv=cv, groups=grp,
+                             method="predict_proba")[:, 1]
+    auc0, lo0, hi0 = _boot_ci(ytr, oof0, roc_auc_score, groups=grp)
+    gain = _diff_ci(ytr, oof, oof0, roc_auc_score, groups=grp)
 # comparator: the full intrinsic model's OOF AUC on the same genes, if present
 comp = None
 mlp = TAB_DIR / "ml_per_gene_predictions.tsv"
@@ -117,9 +130,7 @@ if mlp.exists():
     if len(ml) and ml["y"].nunique() > 1:
         comp = (roc_auc_score(ml["y"], ml["p_detect_intrinsic"]), len(ml))
 
-gbm = HistGradientBoostingClassifier(max_iter=300, learning_rate=0.05,
-                                     max_depth=4, random_state=0).fit(Xtr, ytr)
-pe["p_seq"] = gbm.predict_proba(pe[FEATS].astype(float).values)[:, 1]
+pe["p_seq"] = gbm().fit(Xtr, ytr).predict_proba(pe[FEATS].astype(float).values)[:, 1]
 pe.drop(columns=["seq"]).to_csv(TAB_DIR / "proteome_census.tsv", sep="\t", index=False)
 
 L = ["FULL-PROTEOME + MISSING-PROTEOME STRUCTURAL PARTITION", ""]
@@ -178,14 +189,15 @@ both = pe[pe["pe"].isin([1, 2, 3, 4])].copy()
 both["missing"] = both["pe"].isin([2, 3, 4])
 both["lenband"] = pd.qcut(both["length"], 5, labels=[f"L{i}" for i in range(1, 6)])
 L.append("")
-L.append("size-confound check: median P(detect), PE1 vs PE2-4 within length bands:")
+L.append("size-confound check: median P(detect), PE1 vs PE2-4 within length bands (gap with bootstrap 95% CI):")
 for lb in [f"L{i}" for i in range(1, 6)]:
     b = both[both["lenband"] == lb]
     p1 = b[~b["missing"]]; pm = b[b["missing"]]
     lo_len, hi_len = int(b["length"].min()), int(b["length"].max())
     if len(pm) >= 10:
+        gap, glo, ghi = _boot_median_diff(p1["p_seq"], pm["p_seq"])
         L.append(f"  {lb} ({lo_len:5,}-{hi_len:5,} aa): PE1 {p1['p_seq'].median():.3f}  "
-                 f"PE2-4 {pm['p_seq'].median():.3f}  gap {p1['p_seq'].median()-pm['p_seq'].median():+.3f}  "
+                 f"PE2-4 {pm['p_seq'].median():.3f}  gap {gap:+.3f} [{glo:+.3f}, {ghi:+.3f}]  "
                  f"(n PE2-4={len(pm)})")
     else:
         L.append(f"  {lb} ({lo_len:5,}-{hi_len:5,} aa): PE2-4 n={len(pm)} too few")
@@ -207,12 +219,12 @@ if PE_FILE_OLD.exists() and PE_FILE_OLD != PE_FILE:
         L.append(f"previously missing {len(was_missing):,}: promoted to PE1 {len(promoted):,}, still missing {len(stayed):,}")
         if len(promoted) >= 5 and len(stayed) >= 5:
             pv = mannwhitneyu(promoted["p_seq"], stayed["p_seq"], alternative="greater").pvalue
+            gap, glo, ghi = _boot_median_diff(promoted["p_seq"], stayed["p_seq"])
             L.append(f" median P(detect): promoted {promoted['p_seq'].median():.3f}  still missing {stayed['p_seq'].median():.3f}  "
+                     f"gap {gap:+.3f} [{glo:+.3f}, {ghi:+.3f}]  "
                      f"(one-sided Mann-Whitney promoted > still missing: p={pv:.2e})")
             L.append(f"zero unique peptides: promoted {(promoted['pep_n_unique'] == 0).mean():.1%}  "
                      f"still missing {(stayed['pep_n_unique'] == 0).mean():.1%}")
-            L.append("the scorer sees sequence only, so this is a forward test at the resolution")
-            L.append("one UniProt release cycle allows. Promotions can come from non-MS evidence.")
 
 text = "\n".join(L)
 (TAB_DIR / "proteome_census.txt").write_text(text)
